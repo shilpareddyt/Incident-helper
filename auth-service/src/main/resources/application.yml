@@ -1,0 +1,33 @@
+server:
+  port: ${SERVER_PORT:8081}
+
+spring:
+  application:
+    name: auth-service
+  datasource:
+    url: ${DB_URL:jdbc:oracle:thin:@//localhost:1521/FREEPDB1}
+    # Local development defaults. Set DB_USERNAME and DB_PASSWORD anywhere else.
+    username: ${DB_USERNAME:appuser}
+    password: ${DB_PASSWORD:AppPass123}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate   # tables come from db/schema.sql
+    properties:
+      hibernate.jdbc.time_zone: UTC
+  mvc:
+    problemdetails:
+      enabled: true
+  task:
+    execution:
+      pool:
+        core-size: 2
+        max-size: 8
+        queue-capacity: 1000
+      shutdown:
+        await-termination: true
+        await-termination-period: 20s
+
+audit:
+  base-url: ${AUDIT_BASE_URL:http://localhost:8082}
+  api-key: ${AUDIT_API_KEY:local-dev-audit-key}   # must match audit-service
