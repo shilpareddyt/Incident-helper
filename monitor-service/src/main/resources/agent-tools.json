@@ -1,0 +1,77 @@
+[
+  {
+    "type": "function",
+    "name": "list_files",
+    "description": "List all files below a folder. Start here to see how a service is laid out.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "path": {"type": "string", "description": "Folder relative to the repository root, for example auth-service"}
+      },
+      "required": ["path"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "type": "function",
+    "name": "search_code",
+    "description": "Find text in the code, configuration and SQL files below a folder. Plain text, case-insensitive, not a regular expression. Returns path:line: text.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "text": {"type": "string", "description": "Text to find, for example a class name, log message or property name"},
+        "path": {"type": "string", "description": "Folder relative to the repository root, for example auth-service"}
+      },
+      "required": ["text", "path"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "type": "function",
+    "name": "read_file",
+    "description": "Read a file with line numbers, at most 400 lines per call.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "path": {"type": "string", "description": "File relative to the repository root"},
+        "startLine": {"type": "integer", "description": "First line to read, starting at 1"},
+        "endLine": {"type": "integer", "description": "Last line to read"}
+      },
+      "required": ["path", "startLine", "endLine"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "type": "function",
+    "name": "search_logs",
+    "description": "Find entries in a service's current log file by plain text, for example a level, class, exception or time such as 2026-01-31T10:15. Returns the newest matches in time order. Use it to see what else happened around the error, also in the other services.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "service": {"type": "string", "description": "Service name"},
+        "text": {"type": "string", "description": "Text to find, case-insensitive"}
+      },
+      "required": ["service", "text"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "type": "function",
+    "name": "submit_report",
+    "description": "Submit the finished root cause report. Call this exactly once, when the investigation is done.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "title": {"type": "string", "description": "One sentence naming the root cause"},
+        "rootCause": {"type": "string", "description": "Why the error happened: the chain from the root cause to the logged error. State what is confirmed and what is inferred."},
+        "category": {"type": "string", "enum": ["CODE_BUG", "CONFIGURATION", "INFRASTRUCTURE", "EXTERNAL_DEPENDENCY", "DATA", "UNKNOWN"]},
+        "confidence": {"type": "string", "enum": ["HIGH", "MEDIUM", "LOW"], "description": "HIGH only if the code and logs directly show the cause"},
+        "impact": {"type": "string", "description": "What users or other services experience"},
+        "evidence": {"type": "array", "items": {"type": "string"}, "description": "Facts that support the conclusion, each with its source as path:line or service and log timestamp"},
+        "suggestedFix": {"type": "string", "description": "Concrete next steps. For a code or configuration change, name the file and show the change. Say so if no code change is needed."}
+      },
+      "required": ["title", "rootCause", "category", "confidence", "impact", "evidence", "suggestedFix"],
+      "additionalProperties": false
+    }
+  }
+]

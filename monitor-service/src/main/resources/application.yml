@@ -1,0 +1,44 @@
+server:
+  port: ${SERVER_PORT:8083}
+  address: 127.0.0.1   # the API has no login, so only this machine can reach it
+
+spring:
+  application:
+    name: monitor-service
+  mvc:
+    problemdetails:
+      enabled: true
+
+monitor:
+  root: ${MONITOR_ROOT:..}          # the Incident-helper folder
+  reports: LOGS/monitor-service/incidents
+  poll-interval: 2s
+  scan-existing: ${MONITOR_SCAN_EXISTING:false}   # true: also analyze errors already in the logs at startup
+  application-package: com.incidenthelper         # stack frames from here are always kept
+  services:                         # add new services here
+    - name: auth-service
+      log: LOGS/auth-service/auth-service.log
+      code: auth-service
+    - name: audit-service
+      log: LOGS/audit-service/audit-service.log
+      code: audit-service
+  shared-code:                      # extra folders the agent may read
+    - db
+  agent:
+    base-url: ${XAI_BASE_URL:https://api.grok.com/v1}
+    api-key: ${XAI_API_KEY:}       # from https://console.x.ai; never write the key here
+    model: ${MONITOR_MODEL:grok-4.7}
+    effort: high                    # low, medium, high or xhigh
+    max-turns: 25                   # requests to Grok per incident
+    max-analyses-per-hour: 10       # spending guard
+    repeat-after: 1h                # the same error is not analyzed again within this time
+
+logging:
+  file:
+    # Relative to the folder the service is started from, normally monitor-service/
+    name: ${LOG_DIR:../LOGS/monitor-service}/monitor-service.log
+  logback:
+    rollingpolicy:
+      max-file-size: 10MB
+      max-history: 30   # days
+      file-name-pattern: ${LOG_DIR:../LOGS/monitor-service}/monitor-service.%d{yyyy-MM-dd}.%i.log
