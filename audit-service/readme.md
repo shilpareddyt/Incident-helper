@@ -31,3 +31,9 @@ Every request needs the `X-Api-Key` header.
 | `DB_URL` | `jdbc:oracle:thin:@//localhost:1521/FREEPDB1` |
 | `DB_USERNAME`, `DB_PASSWORD` | local development account |
 | `AUDIT_API_KEY` | local development key; must match auth-service |
+| `LOG_DIR` | `../LOGS/audit-service`, relative to the folder the service is started from |
+
+## Logs
+
+The current log is `LOGS/audit-service/audit-service.log`. At 10 MB, or when the date changes, it is renamed to
+`audit-service.<date>.<number>.log` and a new file is started. Renamed files are deleted after 30 days.

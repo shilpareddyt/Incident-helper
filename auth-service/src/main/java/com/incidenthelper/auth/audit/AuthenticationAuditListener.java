@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
-/** Audits every username and password check, from both the login endpoint and HTTP Basic. */
+/** Logs and audits every username and password check, from both the login endpoint and HTTP Basic. */
 @Component
 public class AuthenticationAuditListener {
 
@@ -54,6 +54,11 @@ public class AuthenticationAuditListener {
                 request == null ? null : truncate(request.getHeader(HttpHeaders.USER_AGENT), 512),
                 reason,
                 Instant.now());
+        if (type == AuditEvent.Type.AUTH_SUCCESS) {
+            log.info("Login succeeded: {}", event);
+        } else {
+            log.warn("Login failed: {}", event);
+        }
         try {
             auditClient.send(event);
         } catch (TaskRejectedException e) {

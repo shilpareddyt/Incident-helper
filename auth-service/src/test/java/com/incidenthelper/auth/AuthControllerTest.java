@@ -22,8 +22,11 @@ import com.incidenthelper.auth.web.AuthController;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -35,6 +38,7 @@ import org.springframework.test.web.servlet.ResultActions;
 
 @WebMvcTest(AuthController.class)
 @Import({SecurityConfig.class, UserService.class, AuthenticationAuditListener.class})
+@ExtendWith(OutputCaptureExtension.class)
 class AuthControllerTest {
 
     @Autowired
@@ -81,6 +85,25 @@ class AuthControllerTest {
         login("nobody", "whatever").andExpect(status().isUnauthorized());
 
         assertThat(auditedEvent().username()).isEqualTo("nobody");
+    }
+
+    @Test
+    void everyAttemptIsLoggedWithoutThePassword(CapturedOutput output) throws Exception {
+        login("alice", "correct-horse");
+        login("alice", "wrong-secret");
+
+        assertThat(output)
+                .containsOnlyOnce("Login succeeded: eventType=AUTH_SUCCESS username=\"alice\"")
+                .containsOnlyOnce("Login failed: eventType=AUTH_FAILURE username=\"alice\"")
+                .contains("reason=BadCredentialsException")
+                .doesNotContain("correct-horse", "wrong-secret");
+    }
+
+    @Test
+    void usernameCannotForgeLogLines(CapturedOutput output) throws Exception {
+        login("x\\r\\nLogin succeeded: admin", "wrong"); // JSON escapes for CR and LF
+
+        assertThat(output).contains("username=\"x__Login succeeded: admin\"");
     }
 
     @Test

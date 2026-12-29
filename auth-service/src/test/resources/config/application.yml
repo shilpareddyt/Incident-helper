@@ -1,0 +1,4 @@
+# Added on top of the main application.yml: tests log to the console only.
+logging:
+  file:
+    name: ""

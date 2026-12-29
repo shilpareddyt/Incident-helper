@@ -37,6 +37,11 @@ From the repository root, in Git Bash. The first command needs database admin ri
 Events are sent in the background, so logins still work when audit-service is down.
 Events that cannot be delivered are written to the error log and are not retried.
 
+## Login log
+
+Every attempt is also written to the service log, without the password: successes as `INFO`
+(`Login succeeded: ...`), failures as `WARN` (`Login failed: ...`) with the reason.
+
 ## Settings
 
 | Variable | Default |
@@ -46,3 +51,9 @@ Events that cannot be delivered are written to the error log and are not retried
 | `DB_USERNAME`, `DB_PASSWORD` | local development account |
 | `AUDIT_BASE_URL` | `http://localhost:8082` |
 | `AUDIT_API_KEY` | local development key; must match audit-service |
+| `LOG_DIR` | `../LOGS/auth-service`, relative to the folder the service is started from |
+
+## Logs
+
+The current log is `LOGS/auth-service/auth-service.log`. At 10 MB, or when the date changes, it is renamed to
+`auth-service.<date>.<number>.log` and a new file is started. Renamed files are deleted after 30 days.

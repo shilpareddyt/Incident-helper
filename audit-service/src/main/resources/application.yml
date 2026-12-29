@@ -25,3 +25,13 @@ spring:
 
 audit:
   api-key: ${AUDIT_API_KEY:local-dev-audit-key}   # must match auth-service
+
+logging:
+  file:
+    # Relative to the folder the service is started from, normally audit-service/
+    name: ${LOG_DIR:../LOGS/audit-service}/audit-service.log
+  logback:
+    rollingpolicy:
+      max-file-size: 10MB
+      max-history: 30   # days
+      file-name-pattern: ${LOG_DIR:../LOGS/audit-service}/audit-service.%d{yyyy-MM-dd}.%i.log
