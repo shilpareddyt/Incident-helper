@@ -16,7 +16,7 @@ final class SecretMasker {
     private static final Pattern CONNECT_STRING = Pattern.compile("(\\w+/)[^\\s/@]+(@)");
     private static final Pattern URL_LOGIN = Pattern.compile("(://[^\\s:/@]+:)[^\\s/@]+(@)");
     private static final Pattern SQL = Pattern.compile("(?i)(identified\\s+by\\s+)\\S+");
-    private static final Pattern KEY = Pattern.compile("(?:sk|xai)-[A-Za-z0-9_-]{16,}|(?<=(?i:bearer|basic) )[A-Za-z0-9._~+/=-]{8,}");
+    private static final Pattern KEY = Pattern.compile("(?:sk-|xai-|gsk_)[A-Za-z0-9_-]{16,}|(?<=(?i:bearer|basic) )[A-Za-z0-9._~+/=-]{8,}");
 
     private SecretMasker() {
     }

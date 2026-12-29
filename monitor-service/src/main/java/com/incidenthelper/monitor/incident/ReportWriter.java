@@ -24,7 +24,8 @@ public class ReportWriter {
 
                 | | |
                 |---|---|
-                | Service | %s |
+                | Logged by | %s |
+                | Root cause in | %s |
                 | First seen | %s |
                 | Occurrences so far | %d |
                 | Category | %s |
@@ -53,7 +54,7 @@ public class ReportWriter {
                 ```
 
                 Written by an AI agent (%s, %d input and %d output tokens). Check it before acting on it.
-                """.formatted(r.title(), incident.service(), incident.firstSeen(), incident.occurrences(),
+                """.formatted(r.title(), incident.service(), r.rootCauseService(), incident.firstSeen(), incident.occurrences(),
                 r.category(), r.confidence(), r.rootCause(), r.impact(),
                 r.evidence().stream().map(e -> "- " + e).collect(Collectors.joining("\n")),
                 r.suggestedFix(), incident.error().condensed(properties.applicationPackage()),

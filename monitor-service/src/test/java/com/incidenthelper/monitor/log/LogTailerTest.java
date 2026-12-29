@@ -72,7 +72,7 @@ class LogTailerTest {
         LogEntry entry = LogEntry.parse((line("ERROR", 1, "boom") + "a.X: 1\n" + "\tat lib.A.b(A.java:1)\n".repeat(50)
                 + "\tat com.app.C.d(C.java:7)\n" + "\tat lib.A.b(A.java:1)\n".repeat(9) + "Caused by: a.Y: root\n").lines().toList()).getFirst();
 
-        assertThat(entry.condensed("com.app")).contains("C.java:7", "Caused by: a.Y: root", "48 library frames omitted")
+        assertThat(entry.condensed("com.app")).contains("C.java:7", "Caused by: a.Y: root", "49 library frames omitted")
                 .satisfies(text -> assertThat(text.lines().count()).isLessThan(12));
     }
 

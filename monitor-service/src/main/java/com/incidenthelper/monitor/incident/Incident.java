@@ -23,6 +23,11 @@ public record Incident(
         return new Incident(id, service, status, occurrences + 1, firstSeen, again.timestamp(), error, context, report, problem);
     }
 
+    /** The ERROR behind a WARN says more, so it takes over as the main entry. */
+    Incident ledBy(LogEntry newError, List<LogEntry> newContext) {
+        return new Incident(id, service, status, occurrences, firstSeen, lastSeen, newError, newContext, report, problem);
+    }
+
     Incident with(Status newStatus, RootCauseReport newReport, String newProblem) {
         return new Incident(id, service, newStatus, occurrences, firstSeen, lastSeen, error, context, newReport, newProblem);
     }

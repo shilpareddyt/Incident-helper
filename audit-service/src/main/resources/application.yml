@@ -15,6 +15,7 @@ spring:
       ddl-auto: validate   # tables come from db/schema.sql
     properties:
       hibernate.jdbc.time_zone: UTC
+      hibernate.log_slow_query: 1000   # ms; slower SQL is logged as "Slow query"
   mvc:
     problemdetails:
       enabled: true
@@ -25,6 +26,8 @@ spring:
 
 audit:
   api-key: ${AUDIT_API_KEY:local-dev-audit-key}   # must match auth-service
+
+slow-request-threshold: 2s   # slower requests are logged as "Slow request"
 
 logging:
   file:

@@ -42,11 +42,13 @@ public class IncidentController {
     }
 
     public record Summary(String id, String service, Incident.Status status, int occurrences, String firstSeen,
-                          String lastSeen, String error, String rootCause, String problem) {
+                          String lastSeen, String error, String rootCause, String rootCauseService,
+                          String problem) {
 
         static Summary from(Incident i) {
             return new Summary(i.id(), i.service(), i.status(), i.occurrences(), i.firstSeen(), i.lastSeen(),
-                    i.error().message(), i.report() == null ? null : i.report().title(), i.problem());
+                    i.error().message(), i.report() == null ? null : i.report().title(),
+                    i.report() == null ? null : i.report().rootCauseService(), i.problem());
         }
     }
 }

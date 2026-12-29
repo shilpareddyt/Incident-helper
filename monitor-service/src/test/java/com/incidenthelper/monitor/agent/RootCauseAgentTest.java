@@ -19,23 +19,26 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Runs the agent against a stand-in for the Grok API that replays scripted answers. */
+/** Runs the agent against a stand-in for the Groq API that replays scripted answers. */
 class RootCauseAgentTest {
 
     private static final String REPORT = """
-            {"title":"Database was down","rootCause":"Nothing listened on port 1521","category":"INFRASTRUCTURE",
+            {"title":"Database was down","rootCause":"Nothing listened on port 1521","rootCauseService":"database","category":"INFRASTRUCTURE",
              "confidence":"HIGH","impact":"Logins fail","evidence":["shop/src/Shop.java:2"],"suggestedFix":"Start it"}""";
 
     @TempDir
     Path root;
     HttpServer api;
     int failures;
+    int rateLimits;
+    int maxInputTokens = 20000;
     final Deque<String> answers = new ArrayDeque<>();
     final List<String> requests = new ArrayList<>();
     RootCauseAgent agent;
@@ -52,6 +55,12 @@ class RootCauseAgentTest {
         api = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         api.createContext("/", exchange -> {
             requests.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            if (rateLimits-- > 0) {
+                exchange.getResponseHeaders().add("retry-after", "0.001");
+                exchange.sendResponseHeaders(429, -1);
+                exchange.close();
+                return;
+            }
             boolean busy = failures-- > 0;
             byte[] body = (busy || answers.isEmpty() ? "{}" : answers.removeFirst()).getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("content-type", "application/json");
@@ -65,13 +74,14 @@ class RootCauseAgentTest {
     }
 
     private RootCauseAgent agent(String key) throws IOException {
-        MonitorProperties properties = new MonitorProperties(root.toString(), "reports", false, "com.app",
-                List.of(new MonitorProperties.Service("shop", "LOGS/shop.log", "shop")), List.of(),
-                new MonitorProperties.Agent("http://127.0.0.1:" + api.getAddress().getPort() + "/v1", key, "grok-4.7", "high",
-                        5, 10, Duration.ofHours(1)));
-        GrokClient grok = new GrokClient(properties);
-        grok.retryDelay = Duration.ofMillis(1);
-        return new RootCauseAgent(properties, new InvestigationTools(properties), grok, JsonMapper.builder().build());
+        MonitorProperties properties = new MonitorProperties(root.toString(), "reports", false, Set.of("ERROR", "WARN"), List.of(), "com.app",
+                List.of(new MonitorProperties.Service("shop", "LOGS/shop.log", "shop"),
+                        new MonitorProperties.Service("stock", "LOGS/stock.log", "stock")), List.of(),
+                new MonitorProperties.Agent("http://127.0.0.1:" + api.getAddress().getPort() + "/v1", key, "openai/gpt-oss-120b", "medium",
+                        maxInputTokens, 2500, 5, 10, 0, Duration.ZERO, Duration.ofHours(1)));
+        GroqClient groq = new GroqClient(properties);
+        groq.retryDelay = Duration.ofMillis(1);
+        return new RootCauseAgent(properties, new InvestigationTools(properties), groq, JsonMapper.builder().build());
     }
 
     @AfterEach
@@ -95,10 +105,25 @@ class RootCauseAgentTest {
         assertThat(report.evidence()).containsExactly("shop/src/Shop.java:2");
         assertThat(report.inputTokens()).isEqualTo(20);
         assertThat(requests).hasSize(2);
-        assertThat(requests.getFirst()).contains("grok-4.7", "\"store\":false", "Cannot connect", "\"submit_report\"", "\"list_files\"");
+        assertThat(requests.getFirst()).contains("openai/gpt-oss-120b", "\"max_output_tokens\":2500", "Cannot connect", "\"submit_report\"", "\"list_files\"");
         assertThat(requests.getLast())
                 .contains("opaque-reasoning", "shop/config.yml", "${DB_PASSWORD:[MASKED]}", "request.password()", "Shop.java:1: class Shop", "pool empty")
                 .doesNotContain("hunter", "abc123", "target/Shop.txt", ".env", "Error: ");
+    }
+
+    @Test
+    void aTimeoutComesWithTheSlowRequestOfTheOtherService() throws IOException {
+        write("LOGS/stock.log", """
+                2026-01-01T09:00:00.000Z  WARN 1 --- [stock] [main] c.F : Slow request: GET /old took 9000 ms
+                2026-01-01T10:00:02.000Z  INFO 1 --- [stock] [main] c.F : Started
+                2026-01-01T10:00:08.000Z  INFO 1 --- [stock] [main] o.h.S : Slow query took 6900 milliseconds [select 1]
+                2026-01-01T10:00:08.001Z  WARN 1 --- [stock] [main] c.F : Slow request: GET /stock took 7000 ms
+                """);
+        toolCalls(call("submit_report", REPORT.replace("\"database\"", "\"stock\"")));
+
+        assertThat(agent.analyze(incident()).rootCauseService()).isEqualTo("stock");
+        assertThat(requests.getFirst()).contains("took 6900 milliseconds", "[stock] 2026-01-01T10:00:08.001Z", "GET /stock took 7000 ms")
+                .doesNotContain("GET /old", "Started");
     }
 
     @Test
@@ -116,7 +141,7 @@ class RootCauseAgentTest {
     }
 
     @Test
-    void asksForTheReportWhenGrokForgetsIt() {
+    void asksForTheReportWhenGroqForgetsIt() {
         answers.add(response("completed", "{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"The database.\"}]}"));
         toolCalls(call("submit_report", REPORT));
 
@@ -132,14 +157,39 @@ class RootCauseAgentTest {
         assertThat(requests.getLast()).contains("Call submit_report now");
 
         answers.add(response("incomplete", ""));
+        answers.add(response("incomplete", ""));
         assertThatThrownBy(() -> agent.analyze(incident())).hasMessageContaining("incomplete");
     }
 
     @Test
     void sendsNothingWithoutAKeyAndExplainsARejectedOne() throws IOException {
-        assertThatThrownBy(() -> agent("").analyze(incident())).hasMessageContaining("Set XAI_API_KEY");
+        assertThatThrownBy(() -> agent("").analyze(incident())).hasMessageContaining("Set GROQ_API_KEY");
         assertThat(requests).isEmpty();
         assertThatThrownBy(() -> agent.analyze(incident())).hasMessageContaining("did not accept the API key");
+    }
+
+    @Test
+    void staysWithinTheRequestSizeByDroppingOldResults() throws IOException {
+        write("shop/src/Big.java", "// filler line of code\n".repeat(3000));
+        maxInputTokens = 5000;
+        for (int i = 0; i < 4; i++) {
+            toolCalls(call("read_file", "{\"path\":\"shop/src/Big.java\",\"startLine\":" + (i * 400 + 1) + ",\"endLine\":" + (i * 400 + 400) + "}"));
+        }
+        toolCalls(call("submit_report", REPORT));
+
+        agent("test-key").analyze(incident());
+
+        assertThat(requests).hasSize(5).allSatisfy(r -> assertThat(r.length()).isLessThan(5000 * 3 + 500));
+        assertThat(requests.getLast()).contains(Conversation.REMOVED, "Cut off here", "1201\\t");
+    }
+
+    @Test
+    void waitingForTheRateLimitDoesNotUseUpTheAttempts() {
+        rateLimits = 7;
+        toolCalls(call("submit_report", REPORT));
+
+        assertThat(agent.analyze(incident()).title()).isEqualTo("Database was down");
+        assertThat(requests).hasSize(8);
     }
 
     @Test
@@ -182,7 +232,7 @@ class RootCauseAgentTest {
 
     private static String response(String status, String output) {
         return """
-                {"id":"resp_1","object":"response","model":"grok-4.7","status":"%s","incomplete_details":null,
+                {"id":"resp_1","object":"response","model":"openai/gpt-oss-120b","status":"%s","incomplete_details":null,
                  "output":[%s],"usage":{"input_tokens":10,"output_tokens":5}}""".formatted(status, output);
     }
 

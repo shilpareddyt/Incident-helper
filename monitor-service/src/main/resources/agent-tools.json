@@ -64,13 +64,14 @@
       "properties": {
         "title": {"type": "string", "description": "One sentence naming the root cause"},
         "rootCause": {"type": "string", "description": "Why the error happened: the chain from the root cause to the logged error. State what is confirmed and what is inferred."},
-        "category": {"type": "string", "enum": ["CODE_BUG", "CONFIGURATION", "INFRASTRUCTURE", "EXTERNAL_DEPENDENCY", "DATA", "UNKNOWN"]},
+        "rootCauseService": {"type": "string", "description": "Where the root cause is: the name of the service at fault, which can differ from the one that logged the error, or for example database"},
+        "category": {"type": "string", "enum": ["CODE_BUG", "CONFIGURATION", "INFRASTRUCTURE", "EXTERNAL_DEPENDENCY", "DATA", "EXPECTED_BEHAVIOR", "UNKNOWN"], "description": "EXPECTED_BEHAVIOR if nothing is wrong, for example one mistyped password"},
         "confidence": {"type": "string", "enum": ["HIGH", "MEDIUM", "LOW"], "description": "HIGH only if the code and logs directly show the cause"},
         "impact": {"type": "string", "description": "What users or other services experience"},
         "evidence": {"type": "array", "items": {"type": "string"}, "description": "Facts that support the conclusion, each with its source as path:line or service and log timestamp"},
         "suggestedFix": {"type": "string", "description": "Concrete next steps. For a code or configuration change, name the file and show the change. Say so if no code change is needed."}
       },
-      "required": ["title", "rootCause", "category", "confidence", "impact", "evidence", "suggestedFix"],
+      "required": ["title", "rootCause", "rootCauseService", "category", "confidence", "impact", "evidence", "suggestedFix"],
       "additionalProperties": false
     }
   }

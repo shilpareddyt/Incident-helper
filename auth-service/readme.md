@@ -57,3 +57,6 @@ Every attempt is also written to the service log, without the password: successe
 
 The current log is `LOGS/auth-service/auth-service.log`. At 10 MB, or when the date changes, it is renamed to
 `auth-service.<date>.<number>.log` and a new file is started. Renamed files are deleted after 30 days.
+
+Requests that take 2 seconds or longer are logged as `Slow request: ...` (`WARN`) when they finish, and SQL that takes
+over 1 second as `Slow query ...` (`INFO`). monitor-service uses these to trace a timeout to the service that was slow.

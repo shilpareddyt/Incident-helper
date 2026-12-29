@@ -14,6 +14,11 @@ monitor:
   reports: LOGS/monitor-service/incidents
   poll-interval: 2s
   scan-existing: ${MONITOR_SCAN_EXISTING:false}   # true: also analyze errors already in the logs at startup
+  levels: [ERROR, WARN]            # log levels that open an incident
+  ignore:                           # entries containing one of these never open an incident
+    - HHH100123                     # Hibernate fetch size hint, logged at every start
+    - Thread starvation or clock leap   # the computer was asleep
+    - "Slow request:"               # evidence for a timeout in the calling service, which does open one
   application-package: com.incidenthelper         # stack frames from here are always kept
   services:                         # add new services here
     - name: auth-service
@@ -25,12 +30,18 @@ monitor:
   shared-code:                      # extra folders the agent may read
     - db
   agent:
-    base-url: ${XAI_BASE_URL:https://api.grok.com/v1}
-    api-key: ${XAI_API_KEY:}       # from https://console.x.ai; never write the key here
-    model: ${MONITOR_MODEL:grok-4.7}
-    effort: high                    # low, medium, high or xhigh
-    max-turns: 25                   # requests to Grok per incident
-    max-analyses-per-hour: 10       # spending guard
+    # Sized for Groq's free tier: 8,000 tokens per minute and 200,000 per day for this model.
+    # An analysis takes a few minutes, and the day's allowance covers up to about ten of them.
+    base-url: ${GROQ_BASE_URL:https://api.groq.com/openai/v1}
+    api-key: ${GROQ_API_KEY:}      # from https://console.groq.com/keys; never write the key here
+    model: ${MONITOR_MODEL:openai/gpt-oss-120b}
+    effort: medium                  # low, medium or high
+    max-input-tokens: 5200          # estimated size of one request; older tool results are shortened above it
+    max-output-tokens: 2500         # per request, reasoning included
+    max-turns: 10                   # requests to Groq per incident
+    max-analyses-per-hour: 5        # keeps one bad hour from using up the day
+    reserved-for-errors: 2          # of those, how many WARN entries may not use
+    warn-delay: 45s                 # wait for what follows a WARN or a timeout, often the real cause
     repeat-after: 1h                # the same error is not analyzed again within this time
 
 logging:

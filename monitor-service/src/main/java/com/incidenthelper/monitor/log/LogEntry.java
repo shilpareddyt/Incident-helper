@@ -14,6 +14,13 @@ public record LogEntry(String timestamp, String level, String logger, String mes
             "^(\\d{4}-\\d\\d-\\d\\dT\\S+)\\s+(TRACE|DEBUG|INFO|WARN|ERROR)\\s+\\d+ --- (?:\\[[^\\]]*\\] ?)*(\\S+)\\s*: (.*)$");
     private static final Pattern EXCEPTION = Pattern.compile("^(?:Caused by: )?((?:[\\w$]+\\.)+[\\w$]+)(?::|$)");
 
+    /** A lost or exhausted database connection. One outage writes many different entries like these. */
+    private static final Pattern DATABASE_CONNECTION = Pattern.compile(
+            "(?:ORA-|ErrorCode: )(?:17002|17008|17410|17800|12[15]\\d\\d|0?1033|0?1034|0?1089|0?3113|0?3114)\\b"
+                    + "|HikariPool-\\d+ - (?:Connection is not available|Pool is empty|Failed to validate connection)");
+
+    private static final Pattern TIMEOUT = Pattern.compile("\\b\\w*Timeout\\w*Exception\\b");
+
     public static boolean isHeader(String line) {
         return HEADER.matcher(line).matches();
     }
@@ -43,8 +50,17 @@ public record LogEntry(String timestamp, String level, String logger, String mes
                 : Optional.empty();
     }
 
-    /** Identifies repeats of the same problem: ids and numbers are ignored, the deepest exception type counts. */
+    /**
+     * Identifies repeats of the same problem: ids and numbers are ignored, the deepest exception type counts.
+     * All entries about the database connection count as one problem, as do all timeouts of one class.
+     */
     public String fingerprint() {
+        if (DATABASE_CONNECTION.matcher(text).find()) {
+            return "database connection";
+        }
+        if (isTimeout()) {
+            return logger + "|timeout"; // the message often holds request data
+        }
         String cause = "";
         for (String line : text.lines().skip(1).toList()) {
             Matcher m = EXCEPTION.matcher(line);
@@ -60,6 +76,15 @@ public record LogEntry(String timestamp, String level, String logger, String mes
         return logger + "|" + normalized + "|" + cause;
     }
 
+    public boolean isError() {
+        return level.equals("ERROR");
+    }
+
+    /** Something this service called did not answer in time. The cause is usually in what it called. */
+    public boolean isTimeout() {
+        return TIMEOUT.matcher(text).find();
+    }
+
     /** The entry with long runs of library stack frames shortened. Exceptions and application frames all stay. */
     public String condensed(String applicationPackage) {
         StringBuilder out = new StringBuilder();
@@ -68,7 +93,7 @@ public record LogEntry(String timestamp, String level, String logger, String mes
         for (String line : text.lines().toList()) {
             boolean libraryFrame = line.startsWith("\tat ") && !line.contains(applicationPackage + ".");
             run = libraryFrame ? run + 1 : 0;
-            if (run > 2) {
+            if (run > 1) {
                 omitted++;
                 continue;
             }
@@ -76,7 +101,7 @@ public record LogEntry(String timestamp, String level, String logger, String mes
                 out.append("\t... ").append(omitted).append(" library frames omitted\n");
                 omitted = 0;
             }
-            out.append(line).append('\n');
+            out.append(line.startsWith("\tat ") ? line.replaceFirst(" ~?\\[[^\\]]*]$", "") : line).append('\n'); // without the jar name
         }
         if (omitted > 0) {
             out.append("\t... ").append(omitted).append(" library frames omitted\n");

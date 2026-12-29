@@ -10,7 +10,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -32,6 +37,7 @@ public class InvestigationTools {
     private static final int MAX_LOG_ENTRIES = 40;
     private static final int MAX_LINE_LENGTH = 1000;
     private static final long MAX_FILE_SIZE = 1024 * 1024;
+    private static final Duration NEARBY = Duration.ofMinutes(2);
     private static final Set<String> HIDDEN_FOLDERS = Set.of(".git", ".idea", ".mvn", "target", "build", "node_modules");
     private static final Pattern HIDDEN_FILES =
             Pattern.compile("(?i)\\.env.*|.*\\.(pem|key|jks|p12|pfx|keystore|jar|class|zip)|id_[a-z0-9]+|mvnw(\\.cmd)?");
@@ -115,8 +121,7 @@ public class InvestigationTools {
         if (!Files.exists(file)) {
             return "This service has no log file";
         }
-        List<LogEntry> matches = LogEntry.parse(new String(Files.readAllBytes(file), StandardCharsets.UTF_8).lines().toList())
-                .stream().filter(e -> e.text().toLowerCase(Locale.ROOT).contains(wanted)).toList();
+        List<LogEntry> matches = entries(file).stream().filter(e -> e.text().toLowerCase(Locale.ROOT).contains(wanted)).toList();
         if (matches.isEmpty()) {
             return "No matches";
         }
@@ -125,9 +130,59 @@ public class InvestigationTools {
                 .map(this::format).collect(Collectors.joining("\n"));
     }
 
+    /**
+     * Problems and slow requests that the other services logged within two minutes of an entry, in time order.
+     * Of repeats only the nearest is shown. Slow requests get the space first.
+     */
+    String otherServices(String service, LogEntry around, int maxChars) throws IOException {
+        Instant time = time(around);
+        List<Nearby> found = new ArrayList<>();
+        for (MonitorProperties.Service other : properties.services()) {
+            Path file = root.resolve(other.log());
+            if (other.name().equals(service) || !Files.exists(file)) {
+                continue;
+            }
+            for (LogEntry entry : entries(file)) {
+                boolean slow = entry.message().startsWith("Slow ");
+                Duration distance = Duration.between(time, time(entry)).abs();
+                if ((slow || Set.of("WARN", "ERROR").contains(entry.level())) && distance.compareTo(NEARBY) <= 0) {
+                    found.add(new Nearby(other.name(), entry, slow, distance));
+                }
+            }
+        }
+        found.sort(Comparator.comparing((Nearby n) -> !n.slow).thenComparing(Nearby::distance));
+        Set<String> seen = new HashSet<>();
+        List<Nearby> shown = new ArrayList<>();
+        int size = 0;
+        for (Nearby n : found) {
+            if (seen.add(n.service + n.entry.fingerprint()) && (size += n.text().length() + 1) <= maxChars) {
+                shown.add(n);
+            }
+        }
+        shown.sort(Comparator.comparing(n -> time(n.entry)));
+        return shown.isEmpty() ? "No warnings, errors or slow requests"
+                : shown.stream().map(Nearby::text).collect(Collectors.joining("\n"));
+    }
+
     /** A log entry as it is shown to the agent. */
     String format(LogEntry entry) {
         return SecretMasker.mask(entry.condensed(properties.applicationPackage()));
+    }
+
+    private static List<LogEntry> entries(Path log) throws IOException {
+        return LogEntry.parse(new String(Files.readAllBytes(log), StandardCharsets.UTF_8).lines().toList());
+    }
+
+    private static Instant time(LogEntry entry) {
+        return OffsetDateTime.parse(entry.timestamp()).toInstant();
+    }
+
+    private record Nearby(String service, LogEntry entry, boolean slow, Duration distance) {
+
+        String text() {
+            String text = SecretMasker.mask(entry.text());
+            return "[" + service + "] " + (text.length() <= 400 ? text : text.substring(0, 400) + "...");
+        }
     }
 
     private Path resolve(String path) throws IOException {
